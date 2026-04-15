@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Blynk Satellite MPU6050</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style> body { margin: 0; background: #000005; overflow: hidden; } </style>
+</head>
+<body>
+    <script>
+        // 1. Scene & Camera Setup (Space Theme)
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000005, 0.1); // Add a hint of deep space
+        
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // --- THE SATELLITE (We create a 'group' to hold multiple parts) ---
+        const satelliteGroup = new THREE.Group();
+
+        // PART A: Main Body (Metallic Bus)
+        const bodyGeo = new THREE.BoxGeometry(2, 1, 1);
+        const bodyMat = new THREE.MeshPhongMaterial({ color: 0xcccccc, specular: 0x555555, shininess: 30 }); // Silver
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        satelliteGroup.add(body);
+
+        // PART B: Solar Panels (Blue Flat Rectangles)
+        const panelGeo = new THREE.BoxGeometry(0.1, 1.5, 4); // Very thin but wide
+        const panelMat = new THREE.MeshPhongMaterial({ color: 0x0033cc, specular: 0x999999 }); // Blue
+        
+        const leftPanel = new THREE.Mesh(panelGeo, panelMat);
+        leftPanel.position.set(-1.5, 0, 0); // Position it to the left of the body
+        satelliteGroup.add(leftPanel);
+
+        const rightPanel = new THREE.Mesh(panelGeo, panelMat);
+        rightPanel.position.set(1.5, 0, 0); // Position it to the right of the body
+        satelliteGroup.add(rightPanel);
+
+        // PART C: Antenna Dish (A cone/dish on top)
+        const dishGeo = new THREE.ConeGeometry(0.5, 0.3, 16, 1, true); // Create a simple dish shape
+        const dishMat = new THREE.MeshPhongMaterial({ color: 0x999999, side: THREE.DoubleSide }); // Gray
+        const dish = new THREE.Mesh(dishGeo, dishMat);
+        dish.position.set(0, 0.6, 0); // Put it on top
+        dish.rotation.x = Math.PI; // Flip it open
+        satelliteGroup.add(dish);
+
+        scene.add(satelliteGroup); // Add the whole satellite to the scene
+
+        // Lights (Space Lighting: Directional Sun & Ambient)
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        sunLight.position.set(1, 1, 1);
+        scene.add(sunLight);
+        scene.add(new THREE.AmbientLight(0x333333)); // Fill light so shadows aren't pitch black
+
+        camera.position.z = 6; // Move camera back so we see the full satellite
+
+        // 3. Get Data from Blynk API
+        const authToken = "iCqDt7Ho60uW47p7G0L2pTc4fTlO3XS_"; // YOUR TOKEN
+        const server = "https://blynk.cloud/external/api/get?token=" + authToken;
+
+        async function updateSatelliteRotation() {
+            try {
+                // Fetch V3 (Pitch) and V4 (Roll) from Blynk
+                const [respX, respY] = await Promise.all([
+                    fetch(server + "&v3"), 
+                    fetch(server + "&v4")
+                ]);
+                const pitch = await respX.text();
+                const roll = await respY.text();
+
+                // Rotate the whole satellite group based on the MPU6050
+                // Divide the raw values by ~5 to make the 3D movement smooth and realistic
+                satelliteGroup.rotation.x = parseFloat(pitch) / 5; // Rotate on X (Pitch)
+                satelliteGroup.rotation.y = parseFloat(roll) / 5;  // Rotate on Y (Roll)
+            } catch (e) { console.log("Waiting for data..."); }
+        }
+
+        // Animate & Render Loop
+        function animate() {
+            requestAnimationFrame(animate);
+            updateSatelliteRotation();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle window resizing
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+    </script>
+</body>
+</html>
